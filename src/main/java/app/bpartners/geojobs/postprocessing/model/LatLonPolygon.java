@@ -42,6 +42,11 @@ public record LatLonPolygon(Polygon polygon) {
         toPixelPolygon(polygon, tilingConf, originXY), routeTypeFrom(label), originXY, tilingConf);
   }
 
+  public TiledPolygon tiledPolygonAtCenterTile(TilingConf tilingConf) {
+    var center = polygon.getEnvelopeInternal().centre();
+    return tiledPolygon(tilingConf, originTile(center, tilingConf.z()));
+  }
+
   public TiledPolygon tiledPolygon(TilingConf tilingConf, IntXY origin) {
     var userData = (Map<String, Object>) polygon.getUserData();
     var label = userData == null ? DEFAULT_LABEL : userData.get("label").toString();

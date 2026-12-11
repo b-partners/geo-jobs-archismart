@@ -169,12 +169,30 @@ class CityJSONControllerIT extends FacadeIT {
   }
 
   @Test
-  void should_refuse_roof_intersections_on_a_non_polygon_zone() {
+  void should_relay_a_multipolygon_zone_of_roof_intersections_to_threed() {
+    var expected = new RoofIntersections().id("zone-1");
+    when(threedApiClientMock.computeIntersections(eq("zone-1"), any())).thenReturn(expected);
+
+    var actual =
+        subject.putRoofIntersections(new CreateRoofIntersections().feature(feature()), "zone-1");
+
+    assertEquals(expected, actual);
+  }
+
+  @Test
+  void should_refuse_roof_intersections_on_a_zone_that_is_neither_a_polygon_nor_a_multipolygon() {
+    var point =
+        new Point()
+            .type(Point.TypeEnum.POINT)
+            .coordinates(List.of(BigDecimal.valueOf(2.2438), BigDecimal.valueOf(48.8244)));
+    var pointFeature =
+        new Feature().type(Feature.TypeEnum.FEATURE).geometry(new FeatureGeometry(point));
+
     assertThrows(
         BadRequestException.class,
         () ->
             subject.putRoofIntersections(
-                new CreateRoofIntersections().feature(feature()), "zone-1"));
+                new CreateRoofIntersections().feature(pointFeature), "zone-1"));
     assertThrows(
         BadRequestException.class,
         () -> subject.putRoofIntersections(new CreateRoofIntersections(), "zone-1"));

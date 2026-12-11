@@ -1,10 +1,12 @@
 package app.bpartners.geojobs.service.threed;
 
 import static app.bpartners.geojobs.endpoint.rest.model.Feature.TypeEnum.FEATURE;
+import static app.bpartners.geojobs.endpoint.rest.model.MultiPolygon.TypeEnum.MULTI_POLYGON;
 import static app.bpartners.geojobs.endpoint.rest.model.Polygon.TypeEnum.POLYGON;
 import static app.bpartners.geojobs.endpoint.rest.model.RoofIntersectionGrade.GOOD;
 import static app.bpartners.geojobs.endpoint.rest.model.RoofIntersectionKind.RIDGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.http.HttpMethod.PUT;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -17,6 +19,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import app.bpartners.geojobs.endpoint.rest.model.CreateRoofIntersections;
 import app.bpartners.geojobs.endpoint.rest.model.Feature;
 import app.bpartners.geojobs.endpoint.rest.model.FeatureGeometry;
+import app.bpartners.geojobs.endpoint.rest.model.MultiPolygon;
 import app.bpartners.geojobs.endpoint.rest.model.Polygon;
 import app.bpartners.geojobs.model.exception.BadRequestException;
 import app.bpartners.geojobs.service.threed.conf.ThreedApiProperties;
@@ -62,6 +65,54 @@ class ThreedApiClientTest {
     assertEquals(RIDGE, intersection.getKind());
     assertEquals(GOOD, intersection.getGrade());
     assertEquals(List.of(0, 1), intersection.getPlanes());
+  }
+
+  @Test
+  void should_put_a_multipolygon_zone_and_keep_the_building_of_every_plane_and_line() {
+    server
+        .expect(requestTo(BASE_URL + "/intersections/zone-1?apiKey=" + API_KEY))
+        .andExpect(method(PUT))
+        .andExpect(
+            content()
+                .json(
+                    """
+                    {"feature": {"type": "Feature", "geometry": {"type": "MultiPolygon",
+                      "coordinates": [
+                        [[[2.0, 48.0], [2.1, 48.0], [2.1, 48.1], [2.0, 48.0]]],
+                        [[[3.0, 48.0], [3.1, 48.0], [3.1, 48.1], [3.0, 48.0]]]]}}}
+                    """))
+        .andRespond(withSuccess(multiBuildingIntersectionsJson(), APPLICATION_JSON));
+    var ring = List.of(point(2.0, 48.0), point(2.1, 48.0), point(2.1, 48.1), point(2.0, 48.0));
+    var otherRing = List.of(point(3.0, 48.0), point(3.1, 48.0), point(3.1, 48.1), point(3.0, 48.0));
+    var multiPolygon =
+        new MultiPolygon()
+            .type(MULTI_POLYGON)
+            .coordinates(List.of(List.of(ring), List.of(otherRing)));
+
+    var actual =
+        subject.computeIntersections(
+            "zone-1",
+            new CreateRoofIntersections()
+                .feature(new Feature().type(FEATURE).geometry(new FeatureGeometry(multiPolygon))));
+
+    server.verify();
+    assertEquals(
+        List.of(0, 1), actual.getPlanes().stream().map(p -> p.getBuildingIndex()).toList());
+    assertEquals(
+        List.of(0, 1), actual.getIntersections().stream().map(l -> l.getBuildingIndex()).toList());
+    assertEquals(List.of(2, 3), actual.getIntersections().get(1).getPlanes());
+  }
+
+  @Test
+  void should_leave_the_building_out_of_a_polygon_answer() {
+    server
+        .expect(requestTo(BASE_URL + "/intersections/zone-1?apiKey=" + API_KEY))
+        .andRespond(withSuccess(intersectionsJson(), APPLICATION_JSON));
+
+    var actual = subject.computeIntersections("zone-1", createRoofIntersections());
+
+    assertNull(actual.getPlanes().getFirst().getBuildingIndex());
+    assertNull(actual.getIntersections().getFirst().getBuildingIndex());
   }
 
   @Test
@@ -154,6 +205,38 @@ class ThreedApiClientTest {
                 "criteria": {"pointsCount": 120, "rmseInMeters": 0.03, "sigmaInMeters": 0.1,
                              "support": 0.7, "purity": 0.9},
                 "grade": "GOOD", "failedCriteria": ["SUPPORT"]}
+             ]
+           }
+           """;
+  }
+
+  private static String multiBuildingIntersectionsJson() {
+    return """
+           {
+             "id": "zone-1",
+             "crs": "EPSG:2154",
+             "pointsDensityPerSquareMeter": 12.5,
+             "planes": [
+               {"index": 0, "normal": [0.0, 0.5, 0.86], "pointsCount": 120, "rmseInMeters": 0.03,
+                "slopeInDegrees": 30.0, "areaInSquareMeters": 40.0, "buildingIndex": 0},
+               {"index": 1, "normal": [0.0, 0.5, 0.86], "pointsCount": 90, "rmseInMeters": 0.03,
+                "slopeInDegrees": 30.0, "areaInSquareMeters": 30.0, "buildingIndex": 1}
+             ],
+             "intersections": [
+               {"index": 0, "planes": [0, 1], "kind": "RIDGE",
+                "start": {"longitude": 2.0, "latitude": 48.0, "altitude": 60.0},
+                "end": {"longitude": 2.1, "latitude": 48.0, "altitude": 60.0},
+                "lengthInMeters": 7.4,
+                "criteria": {"pointsCount": 120, "rmseInMeters": 0.03, "sigmaInMeters": 0.1,
+                             "support": 0.7, "purity": 0.9},
+                "grade": "GOOD", "failedCriteria": [], "buildingIndex": 0},
+               {"index": 1, "planes": [2, 3], "kind": "RIDGE",
+                "start": {"longitude": 3.0, "latitude": 48.0, "altitude": 60.0},
+                "end": {"longitude": 3.1, "latitude": 48.0, "altitude": 60.0},
+                "lengthInMeters": 7.4,
+                "criteria": {"pointsCount": 90, "rmseInMeters": 0.03, "sigmaInMeters": 0.1,
+                             "support": 0.7, "purity": 0.9},
+                "grade": "GOOD", "failedCriteria": [], "buildingIndex": 1}
              ]
            }
            """;

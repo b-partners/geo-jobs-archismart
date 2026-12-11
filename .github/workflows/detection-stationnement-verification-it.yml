@@ -1,8 +1,6 @@
 name: Detection stationnement verification IT
 
 on:
-  schedule:
-    - cron: "15,30,45,59 * * * *"
   workflow_dispatch:
 env:
   API_URL: ${{ secrets.DETECTION_API_URL }}

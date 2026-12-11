@@ -1688,7 +1688,11 @@ paths:
         returns every line where two neighbour planes meet (ridge, hip, valley), each graded by six
         criteria computed from the points. Rejected lines are returned too, with the criteria that failed.
         ## Usage
-        Synchronous: the response carries the result directly. The zone is a single `Polygon` in WGS84.
+        Synchronous: the response carries the result directly. The zone is a `Polygon` in WGS84, or a
+        `MultiPolygon` with one polygon per building when the buildings stand apart: each polygon is then
+        computed on its own, as if it were alone, and the planes and lines of all of them come back in
+        the one answer, each carrying the `buildingIndex` of the polygon it was found under. A `Polygon`
+        is answered as it always was, without `buildingIndex`.
         Coordinates of the result are WGS84 (longitude, latitude); altitudes are those of the lidar, in meters.
       security:
         - ApiKeyAuth: [ ]
@@ -3644,7 +3648,10 @@ components:
 
     CreateRoofIntersections:
       type: object
-      description: The zone to read the roof under, a single Polygon in WGS84
+      description: >
+        The zone to read the roof under, in WGS84: a Polygon (one building), or a MultiPolygon with
+        one polygon per building when the buildings stand apart. Each polygon is computed on its own
+        and held to the size limit on its own; the polygons may overlap.
       required:
         - feature
       properties:
@@ -3693,6 +3700,11 @@ components:
           type: number
         areaInSquareMeters:
           type: number
+        buildingIndex:
+          type: integer
+          description: >
+            Only when the zone is a MultiPolygon: the index of the polygon the plane was found
+            under. Absent for a Polygon.
         delimitation:
           type: array
           description: Outer ring of the plane, closed
@@ -3803,6 +3815,12 @@ components:
           description: Criteria that kept the line from being GOOD or better, worst first
           items:
             $ref: '#/components/schemas/RoofIntersectionCriterion'
+        buildingIndex:
+          type: integer
+          description: >
+            Only when the zone is a MultiPolygon: the index of the polygon the line was found
+            under (a polygon with no line under it is one with no roof found). Absent for a
+            Polygon, whose answer is unchanged.
     RoofIntersections:
       type: object
       required:

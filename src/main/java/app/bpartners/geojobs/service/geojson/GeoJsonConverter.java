@@ -1,8 +1,8 @@
 package app.bpartners.geojobs.service.geojson;
 
 import static app.bpartners.geojobs.model.geometry.GeometryFactory.geometryFactory;
+import static app.bpartners.geojobs.model.geometry.route.ObjectType.routeTypeFrom;
 import static app.bpartners.geojobs.postprocessing.BoundaryMerger.invert;
-import static app.bpartners.geojobs.repository.model.detection.DetectableType.*;
 import static app.bpartners.geojobs.service.geojson.GeoJson.fromFeatures;
 
 import app.bpartners.geojobs.model.ConversionFormatType;
@@ -10,6 +10,7 @@ import app.bpartners.geojobs.model.DetectedTile;
 import app.bpartners.geojobs.postprocessing.DetectionBoundaryMerger;
 import app.bpartners.geojobs.postprocessing.model.LatLonPolygon;
 import app.bpartners.geojobs.postprocessing.model.TilingConf;
+import app.bpartners.geojobs.repository.model.detection.DetectableType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -57,15 +58,11 @@ public class GeoJsonConverter implements BiFunction<List<DetectedTile>, MultiPol
                 .flatMap(List::stream)
                 .toList());
 
-    // Parking features are extracted (and removed) from geoFeatures before clipping, so they are
-    // not duplicated between convertedGeoFeatures and the unified parking features below.
-    var unifiedStationnementObjects = unifyStationnementModelObjects(geoFeatures);
+    var unifiedGeoFeatures = unifyAll(geoFeatures);
 
     List<GeoJson.GeoFeature> convertedGeoFeatures =
-        new ArrayList<>(clipAllToProvidedGeometry(geoFeatures, providedGeometryMultiPolygon));
-
-    convertedGeoFeatures.addAll(
-        clipAllToProvidedGeometry(unifiedStationnementObjects, providedGeometryMultiPolygon));
+        new ArrayList<>(
+            clipAllToProvidedGeometry(unifiedGeoFeatures, providedGeometryMultiPolygon));
 
     return fromFeatures(convertedGeoFeatures);
   }
@@ -141,28 +138,38 @@ public class GeoJsonConverter implements BiFunction<List<DetectedTile>, MultiPol
     }
   }
 
-  @NotNull
-  private List<GeoJson.GeoFeature> unifyStationnementModelObjects(
-      List<GeoJson.GeoFeature> geoFeatures) {
-    List<GeoJson.GeoFeature> stationnementModelObjectFeatures = new ArrayList<>();
-    geoFeatures.removeIf(
-        f -> {
-          if (f.getProperties() != null
-              && f.getProperties().containsKey("label")
-              && geoFeatureContainsStationnementModelObjects(f)) {
-            stationnementModelObjectFeatures.add(f);
-            return true;
-          }
-          return false;
-        });
-
-    return unifyGeoFeatures(stationnementModelObjectFeatures);
+  private List<GeoJson.GeoFeature> unifyAll(List<GeoJson.GeoFeature> geoFeatures) {
+    var unifiable = new ArrayList<GeoJson.GeoFeature>();
+    var untouched = new ArrayList<GeoJson.GeoFeature>();
+    for (var geoFeature : geoFeatures) {
+      if (isUnifiable(geoFeature)) {
+        unifiable.add(geoFeature);
+      } else {
+        untouched.add(geoFeature);
+      }
+    }
+    var unified = new ArrayList<>(unifyGeoFeatures(unifiable));
+    unified.addAll(untouched);
+    return unified;
   }
 
-  private boolean geoFeatureContainsStationnementModelObjects(GeoJson.GeoFeature f) {
-    var parkingLabel = PARKING.name().toLowerCase();
-    var geoFeatureLabel = f.getProperties().get("label").toString().toLowerCase();
-    return parkingLabel.equals(geoFeatureLabel);
+  private static boolean isUnifiable(GeoJson.GeoFeature geoFeature) {
+    var properties = geoFeature.getProperties();
+    var geometry = geoFeature.getGeometry();
+    if (properties == null || properties.get("label") == null || geometry == null) {
+      return false;
+    }
+    var coordinates = geometry.getCoordinates();
+    if (coordinates == null || coordinates.size() != 1 || coordinates.getFirst().size() != 1) {
+      return false;
+    }
+    try {
+      routeTypeFrom(properties.get("label").toString());
+      DetectableType.valueOf(properties.get("label").toString().toUpperCase());
+      return true;
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
   @NotNull

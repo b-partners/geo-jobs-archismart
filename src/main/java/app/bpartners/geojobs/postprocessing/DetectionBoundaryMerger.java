@@ -73,7 +73,9 @@ public class DetectionBoundaryMerger {
   }
 
   private Set<TiledPolygon> toTiledPolygon(Set<LatLonPolygon> polygons, TilingConf tilingConf) {
-    return polygons.stream().map(latLon -> latLon.tiledPolygon(tilingConf)).collect(toSet());
+    return polygons.stream()
+        .map(latLon -> latLon.tiledPolygonAtCenterTile(tilingConf))
+        .collect(toSet());
   }
 
   private DetectableType getDetectableType(TiledPolygon tp) {
