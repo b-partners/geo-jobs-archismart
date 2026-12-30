@@ -16,7 +16,6 @@ import app.bpartners.geojobs.service.CityJSONRequestExportService;
 import app.bpartners.geojobs.service.CityJSONRequestService;
 import app.bpartners.geojobs.service.FeatureAddressConverter;
 import app.bpartners.geojobs.service.RoofIntersectionsService;
-import app.bpartners.geojobs.service.ThreeDCreditGuard;
 import app.bpartners.geojobs.validator.CreateCityJSONRequestValidator;
 import app.bpartners.geojobs.validator.CreateRoofIntersectionsValidator;
 import app.bpartners.geojobs.validator.ThreeDAddressesRequestValidator;
@@ -36,7 +35,6 @@ public class CityJSONController {
   private final FeatureAddressConverter featureAddressConverter;
   private final CreateRoofIntersectionsValidator createRoofIntersectionsValidator;
   private final RoofIntersectionsService roofIntersectionsService;
-  private final ThreeDCreditGuard threeDCreditGuard;
   private final CityJSONRequestExportService cityJSONRequestExportService;
   private final CreateDetectionExportRequestValidator createDetectionExportRequestValidator;
 
@@ -77,14 +75,18 @@ public class CityJSONController {
   @PostMapping("/3d/{id}")
   public ThreeDResponseStatus request3DFileOnDelimitations(
       @RequestBody ThreeDRequest threeDRequest,
-      @PathVariable(name = "id") String requestIdentifier) {
+      @PathVariable(name = "id") String requestIdentifier,
+      @RequestHeader(name = "x-consumer-id", required = false) String analysisConsumerId) {
     var communityOwnerId = getCommunityAuthorizationId();
     createCityJSONRequestValidator.accept(threeDRequest);
     cityJSONRequestValidator.accept(requestIdentifier, communityOwnerId);
 
     var toProcess =
-        cityJSONRequestMapper.createToDomain(requestIdentifier, threeDRequest, communityOwnerId);
-    threeDCreditGuard.accept(toProcess);
+        cityJSONRequestMapper
+            .createToDomain(requestIdentifier, threeDRequest, communityOwnerId)
+            .toBuilder()
+            .analysisConsumerId(analysisConsumerId)
+            .build();
 
     return cityJSONRequestMapper.toRestThreeDResponseStatus(
         cityJSONRequestService.process(toProcess));
@@ -93,14 +95,18 @@ public class CityJSONController {
   @PostMapping("/3d/{id}/sync")
   public ThreeDResponseStatus request3DFileOnDelimitationsSync(
       @RequestBody ThreeDRequest threeDRequest,
-      @PathVariable(name = "id") String requestIdentifier) {
+      @PathVariable(name = "id") String requestIdentifier,
+      @RequestHeader(name = "x-consumer-id", required = false) String analysisConsumerId) {
     var communityOwnerId = getCommunityAuthorizationId();
     createCityJSONRequestValidator.accept(threeDRequest, false);
     cityJSONRequestValidator.accept(requestIdentifier, communityOwnerId);
 
     var toProcess =
-        cityJSONRequestMapper.createToDomain(requestIdentifier, threeDRequest, communityOwnerId);
-    threeDCreditGuard.accept(toProcess);
+        cityJSONRequestMapper
+            .createToDomain(requestIdentifier, threeDRequest, communityOwnerId)
+            .toBuilder()
+            .analysisConsumerId(analysisConsumerId)
+            .build();
 
     return cityJSONRequestMapper.toRestThreeDResponseStatus(
         cityJSONRequestService.processSync(toProcess));
@@ -124,7 +130,6 @@ public class CityJSONController {
       var request = new ThreeDRequest().delimitations(convertedAddressesToDelimitations);
       var toProcess =
           cityJSONRequestMapper.createToDomain(requestIdentifier, request, communityOwnerId);
-      threeDCreditGuard.accept(toProcess);
       return cityJSONRequestMapper.toRestThreeDResponseStatus(
           cityJSONRequestService.process(toProcess));
     }
@@ -152,13 +157,18 @@ public class CityJSONController {
   @PutMapping("/city-jsons/{id}/process")
   public CityJSONRequest processCityJSONRequest(
       @RequestBody CreateCityJSONRequest createCityJSONRequest,
-      @PathVariable(name = "id") String requestIdentifier) {
+      @PathVariable(name = "id") String requestIdentifier,
+      @RequestHeader(name = "x-consumer-id", required = false) String analysisConsumerId) {
     createCityJSONRequestValidator.accept(createCityJSONRequest);
 
     var communityOwnerId = getCommunityAuthorizationId();
     var toProcess =
-        cityJSONRequestMapper.createToDomainFromDeprecatedDTO(
-            requestIdentifier, createCityJSONRequest, communityOwnerId);
+        cityJSONRequestMapper
+            .createToDomainFromDeprecatedDTO(
+                requestIdentifier, createCityJSONRequest, communityOwnerId)
+            .toBuilder()
+            .analysisConsumerId(analysisConsumerId)
+            .build();
 
     return cityJSONRequestMapper.toRest(cityJSONRequestService.oldProcess(toProcess));
   }

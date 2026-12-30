@@ -51,6 +51,7 @@ Globals:
         README_WEBHOOK_SECRET: !Sub '{{resolve:ssm:/geo-jobs/${Env}/readme/webhook/secret}}'
         BPARTNERS_API_URL: !Sub '{{resolve:ssm:/geo-jobs/${Env}/bpartners/api/url}}'
         GEOSERVER_API_URL: !Sub '{{resolve:ssm:/geo-jobs/${Env}/geoserver/api/url}}'
+        GEOSERVER_SECURE_LINK_SECRET: !Sub '{{resolve:ssm:/geo-jobs/${Env}/geoserver/secure-link/secret}}'
         ROOF_COVERING_DETECTION_API_URL: !Sub '{{resolve:ssm:/geo-jobs/${Env}/covering/detection/api/url}}'
         GOOGLE_CAPTCHA_SECRET: !Sub '{{resolve:ssm:/geo-jobs/${Env}/google/captcha/secret}}'
         GOOGLE_CAPTCHA_URL: !Sub '{{resolve:ssm:/geo-jobs/${Env}/google/captcha/url}}'
@@ -68,6 +69,8 @@ Globals:
         INFERENCE_API_KEY: !Sub '{{resolve:ssm:/geo-jobs/${Env}/inference/api/key}}'
         DETECTION_INFERENCE_API_ENABLED: !Sub '{{resolve:ssm:/geo-jobs/${Env}/detection/inference/api/enabled}}'
         DETECTION_TOITURE_20CM_ENABLED: !Sub '{{resolve:ssm:/geo-jobs/${Env}/detection/toiture/20cm/enabled}}'
+        ANALYSIS_BASE_URL: !Sub '{{resolve:ssm:/geo-jobs/${Env}/analysis/base-url}}'
+        ANALYSIS_SERVICE_API_KEY: !Sub '{{resolve:ssm:/geo-jobs/${Env}/analysis/service/api-key}}'
 Parameters:
   Env:
     Type: String

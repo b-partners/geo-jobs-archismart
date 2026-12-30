@@ -19,6 +19,10 @@ on:
 
   workflow_call:
 
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   deploy-api:
     if: ${{ github.ref_name == 'prod' || github.ref_name == 'preprod' }}
@@ -27,6 +31,7 @@ jobs:
 
     env:
       AWS_REGION: eu-west-3
+      ACCOUNT_ID: ${{ github.ref_name == 'prod' && vars.PROD_AWS_ACCOUNT_ID || vars.PREPROD_AWS_ACCOUNT_ID }}
 
     steps:
       - uses: actions/checkout@v4.1.6
@@ -36,10 +41,10 @@ jobs:
           java-version: '21'
           distribution: 'corretto'
 
-      - uses: hei-school/aws-credentials-setter@v1.0.3
+      - uses: aws-actions/configure-aws-credentials@v4.0.1
         with:
-          secrets: ${{ toJSON(secrets) }}
-          region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-DeployRole
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Cache Gradle deps
         uses: actions/cache@v3
@@ -59,7 +64,7 @@ jobs:
       - run: sam build
 
       - name: Deploy application
-        run: sam deploy --no-confirm-changeset --no-fail-on-empty-changeset --stack-name ${{ github.ref_name }}-compute-geo-jobs-archismart --capabilities CAPABILITY_IAM --parameter-overrides Env=${{ github.ref_name }} --resolve-s3 --tags app=geo-jobs-archismart env=${{ github.ref_name }} user:poja=geo-jobs-archismart
+        run: sam deploy --no-confirm-changeset --no-fail-on-empty-changeset --stack-name ${{ github.ref_name }}-compute-geo-jobs-archismart --role-arn "arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-CfnExecutionRole" --capabilities CAPABILITY_IAM --parameter-overrides Env=${{ github.ref_name }} --resolve-s3 --tags app=geo-jobs-archismart env=${{ github.ref_name }} user:poja=geo-jobs-archismart
 
   health-check-infra:
     needs: [deploy-api]

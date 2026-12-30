@@ -169,14 +169,14 @@ public class Detection implements Serializable {
   @Getter(AccessLevel.NONE)
   private Boolean debugMode;
 
-  @Column(name = "dashboard_registration_datetime")
-  private Instant dashboardRegistrationDatetime;
-
   @Column(name = "project_key")
   private String projectKey;
 
   @Column(name = "external_reference")
   private String externalReference;
+
+  @Column(name = "analysis_consumer_id")
+  private String analysisConsumerId;
 
   @Column(name = "zone_hash")
   private String zoneHash;
@@ -201,10 +201,6 @@ public class Detection implements Serializable {
 
   public boolean isReusedFromAnotherDetection() {
     return sourceDetectionId != null;
-  }
-
-  public boolean isDashboardRegistrationCompleted() {
-    return dashboardRegistrationDatetime != null;
   }
 
   public boolean isAnnotationDeliveryEnable() {

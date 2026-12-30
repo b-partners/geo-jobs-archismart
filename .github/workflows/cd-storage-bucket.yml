@@ -8,6 +8,10 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   cd-storage:
     if: github.ref_name == 'prod' || github.ref_name == 'preprod'
@@ -18,20 +22,22 @@ jobs:
 
     env:
       AWS_REGION: eu-west-3
+      ACCOUNT_ID: ${{ github.ref_name == 'prod' && vars.PROD_AWS_ACCOUNT_ID || vars.PREPROD_AWS_ACCOUNT_ID }}
 
     steps:
       - uses: actions/checkout@v4.1.6
 
-      - uses: hei-school/aws-credentials-setter@v1.0.3
+      - uses: aws-actions/configure-aws-credentials@v4.0.1
         with:
-          secrets: ${{ toJSON(secrets) }}
-          region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-DeployRole
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Deploy bucket stack
         uses: aws-actions/aws-cloudformation-github-deploy@v1
         with:
           name: ${{ github.ref_name }}-bucket-geo-jobs-archismart
           template: cf-stacks/storage-bucket-stack.yml
+          role-arn: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-CfnExecutionRole
           tags: "[ { \"Key\": \"app\", \"Value\": \"geo-jobs-archismart\" }, { \"Key\": \"env\", \"Value\": \"${{ github.ref_name }}\" }, { \"Key\": \"user:poja\", \"Value\": \"geo-jobs-archismart\" } ]"
           capabilities: CAPABILITY_NAMED_IAM
           no-fail-on-empty-changeset: "1"

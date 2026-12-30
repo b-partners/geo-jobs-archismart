@@ -7,6 +7,7 @@ import app.bpartners.geojobs.file.FileWriter;
 import app.bpartners.geojobs.file.zip.FileUnzipper;
 import app.bpartners.geojobs.model.exception.ApiException;
 import app.bpartners.geojobs.repository.model.ParcelContent;
+import app.bpartners.geojobs.service.geoserver.GeoServerUrlSigner;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.File;
@@ -40,16 +41,19 @@ public class HttpApiTilesDownloader implements TilesDownloader {
   private final String tilesDownloaderApiURl;
   private final FileWriter fileWriter;
   private final FileUnzipper fileUnzipper;
+  private final GeoServerUrlSigner geoServerUrlSigner;
 
   public HttpApiTilesDownloader(
       @Value("${tiles.downloader.api.url}") String tilesDownloaderApiURl,
       ObjectMapper om,
       FileWriter fileWriter,
-      FileUnzipper fileUnzipper) {
+      FileUnzipper fileUnzipper,
+      GeoServerUrlSigner geoServerUrlSigner) {
     this.om = om;
     this.tilesDownloaderApiURl = tilesDownloaderApiURl;
     this.fileWriter = fileWriter;
     this.fileUnzipper = fileUnzipper;
+    this.geoServerUrlSigner = geoServerUrlSigner;
   }
 
   @Override
@@ -105,7 +109,7 @@ public class HttpApiTilesDownloader implements TilesDownloader {
   @SneakyThrows
   private File getServerInfoFile(ParcelContent parcelContent) {
     var geoServerParameter = parcelContent.getGeoServerParameter();
-    String geoServerUrl = String.valueOf(parcelContent.getGeoServerUrl());
+    String geoServerUrl = geoServerUrlSigner.sign(parcelContent.getGeoServerUrl());
     String service = geoServerParameter.getService();
     String request = geoServerParameter.getRequest();
     String layers =

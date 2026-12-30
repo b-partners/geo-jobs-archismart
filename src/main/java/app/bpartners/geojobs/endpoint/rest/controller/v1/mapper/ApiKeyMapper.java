@@ -44,6 +44,7 @@ public class ApiKeyMapper {
         .name(createApiKey.getConsumerName())
         .email(createApiKey.getConsumerEmail())
         .dashboardApiKey(createApiKey.getDashboardApiKey())
+        .analysisConsumerId(createApiKey.getAnalysisConsumerId())
         .detectableObjectTypes(null) // deprecated
         .detectableModels(getDetectableModels(createApiKey))
         .maxSurface(maxSurface == null ? 0 : maxSurface.doubleValue())

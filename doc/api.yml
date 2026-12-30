@@ -168,39 +168,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SingleUserInfo"
-  '/dashboardRegistrationFailures/{id}/reprocess':
-    put:
-      tags:
-        - Dashboard
-      operationId: reprocessDashboardRegistrationFailure
-      summary: Reprocess a registration that could not reach the dashboard
-      description: |
-        When the dashboard (bpartners-api) is unreachable at the end of a detection or a 3D request,
-        the registration of the analysis project that should have been done is persisted and the
-        admin is notified by email. Once the dashboard is available again, this operation emits
-        the registration event again. Only pending failures can be reprocessed.
-      security:
-        - ApiKeyAuth: [ ]
-      parameters:
-        - in: path
-          name: id
-          schema:
-            type: string
-          description: Dashboard registration failure identifier
-          required: true
-      responses:
-        200:
-          description: The failure whose registration has been emitted again
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DashboardRegistrationFailure'
-        '400':
-          $ref: '#/components/responses/400'
-        '404':
-          $ref: '#/components/responses/404'
-        '500':
-          $ref: '#/components/responses/500'
   '/jobs/{id}/annotationProcessing':
     post:
       tags:
@@ -1381,6 +1348,19 @@ paths:
         '500':
           description: Internal Server Error
           $ref: '#/components/responses/500'
+  '/whoami':
+    get:
+      tags:
+        - Security
+      operationId: whoami
+      summary: Identify the owner of the calling API key
+      responses:
+        200:
+          description: The owner of the key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityIdentity'
   '/api/keys':
     post:
       tags:
@@ -3039,6 +3019,12 @@ components:
           type: string
         consumerEmail:
           type: string
+        analysisConsumerId:
+          type: string
+          description: |
+            Identifier of the consumer in the analysis API. The consumer found by this identifier, or
+            else by its email, is linked to it and keeps its keys. Its detections and 3D models made
+            through the service key of analysis are then attached to it.
         dashboardApiKey:
           type: string
           description: |
@@ -3070,6 +3056,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DetectableObjectType'
+    CommunityIdentity:
+      type: object
+      properties:
+        name:
+          type: string
+        analysisConsumerId:
+          type: string
+          nullable: true
+          description: Identifier in the analysis API of the consumer that owns the calling key.
     ApiKey:
       type: object
       properties:
@@ -3096,40 +3091,6 @@ components:
           type: string
         isAdmin:
           type: boolean
-    DashboardRegistrationFailure:
-      type: object
-      properties:
-        id:
-          type: string
-        type:
-          type: string
-          description: DETECTION_2D or THREE_D_3D
-        subjectId:
-          type: string
-          description: Detection identifier or 3D request identifier
-        communityOwnerId:
-          type: string
-        projectKey:
-          type: string
-        payload:
-          type: string
-          description: Registration that should have been done, as JSON
-        errorMessage:
-          type: string
-        attempts:
-          type: integer
-        status:
-          type: string
-          description: PENDING or REPROCESSED
-        creationDatetime:
-          type: string
-          format: date-time
-        lastAttemptDatetime:
-          type: string
-          format: date-time
-        reprocessedDatetime:
-          type: string
-          format: date-time
     RestException:
       type: object
       properties:

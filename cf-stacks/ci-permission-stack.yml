@@ -1,0 +1,307 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: geo-jobs-archismart - CI/CD permissions, deployed by an admin with .shell/bootstrap-iam.sh and never by the CI
+
+Parameters:
+  Env:
+    Type: String
+    AllowedValues: [preprod, prod]
+  GithubRepository:
+    Type: String
+    Default: b-partners/geo-jobs-archismart
+
+Resources:
+  # Assumed by the cd-* workflows: drives the stacks, holds no right on the resources themselves
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'geo-jobs-archismart-${Env}-DeployRole'
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GithubRepository}:ref:refs/heads/${Env}'
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # The permission stacks are left out on purpose
+              - Sid: DriveStacks
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:ListStackResources
+                  - cloudformation:GetTemplate
+                Resource:
+                  - !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${Env}-compute-geo-jobs-archismart/*'
+                  - !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${Env}-event-geo-jobs-archismart/*'
+                  - !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${Env}-bucket-geo-jobs-archismart/*'
+              - Sid: UseSamTransform
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31'
+              - Sid: ReadTemplates
+                Effect: Allow
+                Action:
+                  - cloudformation:GetTemplateSummary
+                  - cloudformation:ValidateTemplate
+                Resource: '*'
+              - Sid: ReadSamManagedStack
+                Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackResource
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:GetTemplate
+                Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*'
+              - Sid: UploadSamArtifacts
+                Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                  - s3:ListBucket
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:AbortMultipartUpload
+                Resource:
+                  - arn:aws:s3:::aws-sam-cli-managed-default-*
+                  - arn:aws:s3:::aws-sam-cli-managed-default-*/*
+              - Sid: HandOverToCloudFormation
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt CfnExecutionRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: cloudformation.amazonaws.com
+
+  # Assumed by CloudFormation only: manages the resources, cannot grant any IAM permission
+  CfnExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'geo-jobs-archismart-${Env}-CfnExecutionRole'
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: compute
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: UseSamTransform
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31'
+              - Sid: ReadSamArtifacts
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource: arn:aws:s3:::aws-sam-cli-managed-default-*/*
+              # Everything but invoking
+              - Sid: ManageFunctions
+                Effect: Allow
+                Action:
+                  - lambda:Get*
+                  - lambda:List*
+                  - lambda:Create*
+                  - lambda:Update*
+                  - lambda:Put*
+                  - lambda:Delete*
+                  - lambda:PublishVersion
+                  - lambda:AddPermission
+                  - lambda:RemovePermission
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                Resource: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${Env}-compute-geo-jobs-archismart-*'
+              - Sid: ManageEventSourceMappings
+                Effect: Allow
+                Action:
+                  - lambda:CreateEventSourceMapping
+                  - lambda:UpdateEventSourceMapping
+                  - lambda:DeleteEventSourceMapping
+                Resource: '*'
+                Condition:
+                  ArnLike:
+                    lambda:FunctionArn: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${Env}-compute-geo-jobs-archismart-*'
+              - Sid: ReadEventSourceMappings
+                Effect: Allow
+                Action:
+                  - lambda:GetEventSourceMapping
+                  - lambda:ListEventSourceMappings
+                Resource: '*'
+              - Sid: TagEventSourceMappings
+                Effect: Allow
+                Action:
+                  - lambda:ListTags
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                Resource: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:event-source-mapping:*'
+              - Sid: ReadVpc
+                Effect: Allow
+                Action:
+                  - ec2:DescribeSecurityGroups
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeVpcs
+                Resource: '*'
+              - Sid: PassRuntimeRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/geo-jobs-archismart-${Env}-ExecutionRole'
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: lambda.amazonaws.com
+        - PolicyName: event
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ManageQueues
+                Effect: Allow
+                Action:
+                  - sqs:CreateQueue
+                  - sqs:DeleteQueue
+                  - sqs:GetQueueAttributes
+                  - sqs:GetQueueUrl
+                  - sqs:SetQueueAttributes
+                  - sqs:ListQueueTags
+                  - sqs:TagQueue
+                  - sqs:UntagQueue
+                Resource:
+                  - !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${Env}-*-geo-jobs-archismart'
+                  - !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${Env}-*-geo-jobs-archismart-dl'
+              - Sid: ManageEventBridge
+                Effect: Allow
+                Action:
+                  - events:CreateEventBus
+                  - events:UpdateEventBus
+                  - events:DeleteEventBus
+                  - events:DescribeEventBus
+                  - events:PutRule
+                  - events:DeleteRule
+                  - events:DescribeRule
+                  - events:EnableRule
+                  - events:DisableRule
+                  - events:PutTargets
+                  - events:RemoveTargets
+                  - events:ListTargetsByRule
+                  - events:ListTagsForResource
+                  - events:TagResource
+                  - events:UntagResource
+                  - events:CreateArchive
+                  - events:UpdateArchive
+                  - events:DeleteArchive
+                  - events:DescribeArchive
+                Resource:
+                  - !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:event-bus/${Env}-geo-jobs-archismart'
+                  - !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/${Env}-geo-jobs-archismart/*'
+                  - !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:archive/${Env}-geo-jobs-archismart-archive'
+        - PolicyName: storage-and-parameters
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Neither object access, nor bucket policy, nor bucket deletion
+              - Sid: ManageBucket
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:ListBucket
+                  - s3:GetBucket*
+                  - s3:Get*Configuration
+                  - s3:PutBucketVersioning
+                  - s3:PutBucketPublicAccessBlock
+                  - s3:PutBucketTagging
+                Resource: !Sub 'arn:aws:s3:::${Env}-bucket-geo-jobs-archismart-*'
+              - Sid: ReadParameters
+                Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                Resource:
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs-archismart/${Env}/*'
+                  # Shared with geo-jobs: template.yml reads the external services settings from there
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs/${Env}/*'
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs-archismart/sentry/dsn'
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bpartners-geo-jobs/${Env}/*'
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bpartners-imagery/*'
+              # Only the parameters owned by the stacks: secrets and role arns stay read-only
+              - Sid: ManageStackParameters
+                Effect: Allow
+                Action:
+                  - ssm:PutParameter
+                  - ssm:DeleteParameter
+                  - ssm:DeleteParameters
+                  - ssm:AddTagsToResource
+                  - ssm:RemoveTagsFromResource
+                  - ssm:ListTagsForResource
+                Resource:
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs-archismart/${Env}/api/url'
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs-archismart/${Env}/s3/bucket-name'
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs-archismart/${Env}/eventbridge/*'
+                  - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs-archismart/${Env}/*/sqs/*'
+              - Sid: DescribeParameters
+                Effect: Allow
+                Action: ssm:DescribeParameters
+                Resource: '*'
+
+  # Assumed by the health checks and the maintenance workflows
+  OpsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'geo-jobs-archismart-${Env}-OpsRole'
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GithubRepository}:ref:refs/heads/${Env}'
+      Policies:
+        - PolicyName: ops
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadApiUrl
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/geo-jobs-archismart/${Env}/api/url'
+              - Sid: RedriveDeadLetters
+                Effect: Allow
+                Action:
+                  - sqs:StartMessageMoveTask
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${Env}-*-geo-jobs-archismart-dl'
+              - Sid: SendBackToSource
+                Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !Sub 'arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${Env}-*-geo-jobs-archismart'
+              - Sid: ListFunctions
+                Effect: Allow
+                Action: lambda:ListFunctions
+                Resource: '*'
+              - Sid: RemoveOldVersions
+                Effect: Allow
+                Action:
+                  - lambda:ListAliases
+                  - lambda:ListVersionsByFunction
+                  - lambda:DeleteFunction
+                Resource: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${Env}-compute-geo-jobs-archismart-*'

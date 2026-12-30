@@ -9,6 +9,11 @@ on:
 
 env:
   AWS_REGION: eu-west-3
+  ACCOUNT_ID: ${{ github.ref_name == 'prod' && vars.PROD_AWS_ACCOUNT_ID || vars.PREPROD_AWS_ACCOUNT_ID }}
+
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
   check-sync-stack:
@@ -17,10 +22,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.1.6
-      - uses: hei-school/aws-credentials-setter@v1.0.3
+      - uses: aws-actions/configure-aws-credentials@v4.0.1
         with:
-          secrets: ${{ toJSON(secrets) }}
-          region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-OpsRole
+          aws-region: ${{ env.AWS_REGION }}
 
       - run: sh .shell/checkHealth.sh ${{ github.ref_name }} /health/db
 
@@ -30,10 +35,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.1.6
-      - uses: hei-school/aws-credentials-setter@v1.0.3
+      - uses: aws-actions/configure-aws-credentials@v4.0.1
         with:
-          secrets: ${{ toJSON(secrets) }}
-          region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-OpsRole
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Check event stack 1
         run: sh .shell/checkAsyncStack.sh ${{ github.ref_name }} /health/event1
@@ -47,9 +52,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4.1.6
-      - uses: hei-school/aws-credentials-setter@v1.0.3
+      - uses: aws-actions/configure-aws-credentials@v4.0.1
         with:
-          secrets: ${{ toJSON(secrets) }}
-          region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-OpsRole
+          aws-region: ${{ env.AWS_REGION }}
 
       - run: sh .shell/checkHealth.sh ${{ github.ref_name }} /health/bucket

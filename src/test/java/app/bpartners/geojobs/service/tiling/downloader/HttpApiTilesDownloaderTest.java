@@ -17,6 +17,8 @@ import app.bpartners.geojobs.file.zip.FileUnzipper;
 import app.bpartners.geojobs.model.exception.ApiException;
 import app.bpartners.geojobs.repository.model.Feature;
 import app.bpartners.geojobs.repository.model.ParcelContent;
+import app.bpartners.geojobs.service.geoserver.GeoServerUrlSigner;
+import app.bpartners.geojobs.service.geoserver.SecureLinkTokenGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -28,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
@@ -61,7 +64,11 @@ class HttpApiTilesDownloaderTest {
             baseUrl,
             objectMapper,
             new FileWriter(objectMapper, new ExtensionGuesser()),
-            fileUnzipperMock);
+            fileUnzipperMock,
+            new GeoServerUrlSigner(
+                "https://geoserver.birdia.fr/geoserver/cite/wms",
+                List.of("35.181.83.111"),
+                new SecureLinkTokenGenerator("secretMock", 3600)));
   }
 
   @AfterEach
@@ -154,6 +161,25 @@ class HttpApiTilesDownloaderTest {
     assertTrue(tilerBody.get().contains("FeatureCollection"));
     assertTrue(tilerBody.get().contains("Polygon"));
     verify(fileUnzipperMock).apply(any(ZipFile.class), eq("defaultLayer"));
+  }
+
+  @Test
+  void own_geoserver_url_is_sent_signed_without_altering_the_parcel() throws Exception {
+    var unzipped = Files.createDirectory(tempDir.resolve("unzipped"));
+    tilerRespondsWith(200, "{\"file_url\":\"" + baseUrl + "/files/tiles.zip\"}");
+    zipServedAt("/files/tiles.zip", zipWithOneEntry());
+    when(fileUnzipperMock.apply(any(ZipFile.class), eq("defaultLayer"))).thenReturn(unzipped);
+    var legacyUrl = new URL("http://35.181.83.111/geoserver/cite/wms");
+    var parcelContent = parcelContent(Map.of());
+    parcelContent.setGeoServerUrl(legacyUrl);
+
+    subject.apply(parcelContent);
+
+    assertTrue(
+        tilerBody
+            .get()
+            .contains("\"url\":\"https://geoserver.birdia.fr/geoserver/cite/wms?token="));
+    assertEquals(legacyUrl, parcelContent.getGeoServerUrl());
   }
 
   @Test
