@@ -22,7 +22,6 @@ import app.bpartners.geojobs.model.page.PageFromOne;
 import app.bpartners.geojobs.repository.CommunityAuthorizationRepository;
 import app.bpartners.geojobs.repository.model.community.CommunityAuthorization;
 import app.bpartners.geojobs.service.CommunityUsedSurfaceService;
-import app.bpartners.geojobs.service.DetectionCreditGuard;
 import app.bpartners.geojobs.service.DetectionExportService;
 import app.bpartners.geojobs.service.DetectionService;
 import app.bpartners.geojobs.validator.ConfigureAddressValidator;
@@ -52,7 +51,6 @@ public class DetectionController {
   private final MediaTypeGuesser mediaTypeGuesser;
   private final ConfigureAddressValidator configureAddressValidator;
   private final CreateDetectionValidator createDetectionValidator;
-  private final DetectionCreditGuard detectionCreditGuard;
   private final DetectionService detectionService;
   private final DetectionFileObjectMapper detectionFileObjectMapper;
   private final CreateDetectionMapper createDetectionMapper;
@@ -120,6 +118,7 @@ public class DetectionController {
   @PostMapping("/detections/{id}")
   public Detection processDetection(
       @PathVariable(name = "id") String detectionId,
+      @RequestHeader(name = "x-consumer-id", required = false) String analysisConsumerId,
       @RequestBody CreateDetectionDebugMode createDetectionDebugMode) {
     var createDetection = createDetectionMapper.fromDebugMode(createDetectionDebugMode);
     createDetectionValidator.accept(createDetection);
@@ -127,17 +126,13 @@ public class DetectionController {
     var communityAuthorization =
         communityAuthRepository.findByApiKey(authProvider.getPrincipal().getPassword());
     var communityOwnerId = communityAuthorization.map(CommunityAuthorization::getId).orElse(null);
-    detectionCreditGuard.accept(
-        communityOwnerId,
-        detectionId,
-        createDetection.getProjectKey(),
-        providedFeaturesOf(createDetection));
     return detectionRestMapper.toRest(
         detectionService.processDetection(
             detectionId,
             createDetection,
             communityOwnerId,
-            createDetectionDebugMode.getDebugMode()));
+            createDetectionDebugMode.getDebugMode(),
+            analysisConsumerId));
   }
 
   @PostMapping("/detections/{id}/geojson")
@@ -206,6 +201,7 @@ public class DetectionController {
   @PostMapping("/detections/{id}/sync")
   public Detection processDetectionSynchronously(
       @PathVariable(name = "id") String detectionId,
+      @RequestHeader(name = "x-consumer-id", required = false) String analysisConsumerId,
       @RequestBody CreateDetectionDebugMode createDetectionDebugMode) {
     var createDetection =
         logDurationOf(
@@ -222,17 +218,13 @@ public class DetectionController {
             "community authorization lookup",
             () -> communityAuthRepository.findByApiKey(authProvider.getPrincipal().getPassword()));
     var communityOwnerId = communityAuthorization.map(CommunityAuthorization::getId).orElse(null);
-    detectionCreditGuard.accept(
-        communityOwnerId,
-        detectionId,
-        createDetection.getProjectKey(),
-        providedFeaturesOf(createDetection));
     return detectionRestMapper.toRest(
         detectionService.processDetectionSynchronously(
             detectionId,
             createDetection,
             communityOwnerId,
-            createDetectionDebugMode.getDebugMode()));
+            createDetectionDebugMode.getDebugMode(),
+            analysisConsumerId));
   }
 
   @PutMapping("/detections/{id}/roofs/properties")

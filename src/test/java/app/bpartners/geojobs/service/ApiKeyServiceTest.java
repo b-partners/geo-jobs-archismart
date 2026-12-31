@@ -33,6 +33,7 @@ class ApiKeyServiceTest {
   private static final Instant NEWER = parse("2026-06-01T00:00:00Z");
 
   @Mock CommunityAuthorizationRepository communityAuthorizationRepository;
+  @Mock AnalysisConsumerCommunityService analysisConsumerCommunityService;
 
   @InjectMocks ApiKeyService apiKeyService;
 
@@ -128,6 +129,46 @@ class ApiKeyServiceTest {
     assertEquals(new ApiKey("key-a", OLD), actual.get(0));
     verify(communityAuthorizationRepository).save(existing);
     assertEquals("new-dashboard-key", existing.getDashboardApiKey());
+  }
+
+  @Test
+  void consumer_known_by_its_analysis_consumer_id_gets_back_its_key_and_what_was_made_for_it() {
+    var existing = existing("a@mail.com", key("a", "key-a", OLD));
+    existing.setAnalysisConsumerId("consumer-a");
+    when(communityAuthorizationRepository.findByAnalysisConsumerId("consumer-a"))
+        .thenReturn(Optional.of(existing));
+    var requested = requested("other@mail.com", "x");
+    requested.setAnalysisConsumerId("consumer-a");
+
+    var actual = apiKeyService.generateApiKeys(List.of(requested));
+
+    assertEquals(new ApiKey("key-a", OLD), actual.get(0));
+    verify(analysisConsumerCommunityService).attachWhatWasMadeFor("consumer-a", "a");
+  }
+
+  @Test
+  void existing_consumer_found_by_email_is_linked_to_its_analysis_consumer() {
+    var existing = existing("a@mail.com", key("a", "key-a", OLD));
+    when(communityAuthorizationRepository.findByAnalysisConsumerId("consumer-a"))
+        .thenReturn(Optional.empty());
+    givenStored(existing);
+    var requested = requested("a@mail.com", "x");
+    requested.setAnalysisConsumerId("consumer-a");
+
+    apiKeyService.generateApiKeys(List.of(requested));
+
+    assertEquals("consumer-a", existing.getAnalysisConsumerId());
+    verify(communityAuthorizationRepository).save(existing);
+    verify(analysisConsumerCommunityService).attachWhatWasMadeFor("consumer-a", "a");
+  }
+
+  @Test
+  void consumer_without_analysis_consumer_id_attaches_nothing() {
+    givenStored(existing("a@mail.com", key("a", "key-a", OLD)));
+
+    apiKeyService.generateApiKeys(List.of(requested("a@mail.com", "x")));
+
+    verify(analysisConsumerCommunityService, never()).attachWhatWasMadeFor(any(), any());
   }
 
   @Test

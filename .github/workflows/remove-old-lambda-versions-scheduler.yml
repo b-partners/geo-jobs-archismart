@@ -7,6 +7,11 @@ on:
 
 env:
   AWS_REGION: eu-west-3
+  ACCOUNT_ID: ${{ github.ref_name == 'prod' && vars.PROD_AWS_ACCOUNT_ID || vars.PREPROD_AWS_ACCOUNT_ID }}
+
+permissions:
+  id-token: write
+  contents: read
 
 jobs:
   delete-old-lambda-versions:
@@ -16,10 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4.1.6
 
-      - uses: hei-school/aws-credentials-setter@v1.0.3
+      - uses: aws-actions/configure-aws-credentials@v4.0.1
         with:
-          secrets: ${{ toJSON(secrets) }}
-          region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/geo-jobs-archismart-${{ github.ref_name }}-OpsRole
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Retrieve and delete old lambda versions
         run: |

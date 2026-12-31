@@ -1,3 +1,5 @@
+import os
+
 import boto3
 from botocore.exceptions import ClientError
 
@@ -48,7 +50,7 @@ def delete_non_live_lambda_versions(function_name, region):
         print(f"Found error on {function_name}: {e.response['Error']['Message']}")
 
 
-def cleanup_all_lambdas(region):
+def cleanup_lambdas(region, name_prefix):
     client = boto3.client('lambda', region_name=region)
 
     paginator = client.get_paginator('list_functions')
@@ -56,9 +58,11 @@ def cleanup_all_lambdas(region):
     for page in paginator.paginate():
         for function in page['Functions']:
             function_name = function['FunctionName']
+            if not function_name.startswith(name_prefix):
+                continue
             print(f"Processing : {function_name}")
             delete_non_live_lambda_versions(function_name, region)
 
 
 if __name__ == "__main__":
-    cleanup_all_lambdas("eu-west-3")
+    cleanup_lambdas("eu-west-3", f"{os.environ['GITHUB_REF_NAME']}-compute-geo-jobs-archismart-")

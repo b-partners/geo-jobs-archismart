@@ -2,6 +2,7 @@ package app.bpartners.geojobs.endpoint.rest.controller;
 
 import static app.bpartners.geojobs.endpoint.rest.model.Geometry.TypeEnum.POINT;
 import static app.bpartners.geojobs.model.DelimitationObjectType.BUILDING;
+import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,7 +37,6 @@ import app.bpartners.geojobs.service.CityJSONRequestExportService;
 import app.bpartners.geojobs.service.CityJSONRequestService;
 import app.bpartners.geojobs.service.FeatureAddressConverter;
 import app.bpartners.geojobs.service.RoofIntersectionsService;
-import app.bpartners.geojobs.service.ThreeDCreditGuard;
 import app.bpartners.geojobs.validator.CreateCityJSONRequestValidator;
 import app.bpartners.geojobs.validator.CreateRoofIntersectionsValidator;
 import app.bpartners.geojobs.validator.ThreeDAddressesRequestValidator;
@@ -61,7 +61,6 @@ class CityJSONControllerTest {
   FeatureAddressConverter featureAddressConverterMock = mock();
   CreateRoofIntersectionsValidator createRoofIntersectionsValidatorMock = mock();
   RoofIntersectionsService roofIntersectionsServiceMock = mock();
-  ThreeDCreditGuard threeDCreditGuardMock = mock();
   CityJSONRequestExportService cityJSONRequestExportServiceMock = mock();
   CreateDetectionExportRequestValidator createDetectionExportRequestValidatorMock = mock();
 
@@ -77,12 +76,13 @@ class CityJSONControllerTest {
           featureAddressConverterMock,
           createRoofIntersectionsValidatorMock,
           roofIntersectionsServiceMock,
-          threeDCreditGuardMock,
           cityJSONRequestExportServiceMock,
           createDetectionExportRequestValidatorMock);
 
   app.bpartners.geojobs.repository.model.cityjson.CityJSONRequest domainRequest =
-      mock(app.bpartners.geojobs.repository.model.cityjson.CityJSONRequest.class);
+      app.bpartners.geojobs.repository.model.cityjson.CityJSONRequest.builder()
+          .id(REQUEST_ID)
+          .build();
   ThreeDResponseStatus restResponse = new ThreeDResponseStatus();
 
   @BeforeEach
@@ -139,19 +139,29 @@ class CityJSONControllerTest {
     var threeDRequest = new ThreeDRequest();
     when(cityJSONRequestServiceMock.process(domainRequest)).thenReturn(domainRequest);
 
-    var actual = subject.request3DFileOnDelimitations(threeDRequest, REQUEST_ID);
+    var actual = subject.request3DFileOnDelimitations(threeDRequest, REQUEST_ID, null);
 
     assertSame(restResponse, actual);
     var order =
         inOrder(
             createCityJSONRequestValidatorMock,
             cityJSONRequestValidatorMock,
-            threeDCreditGuardMock,
             cityJSONRequestServiceMock);
     order.verify(createCityJSONRequestValidatorMock).accept(threeDRequest);
     order.verify(cityJSONRequestValidatorMock).accept(REQUEST_ID, COMMUNITY_ID);
-    order.verify(threeDCreditGuardMock).accept(domainRequest);
     order.verify(cityJSONRequestServiceMock).process(domainRequest);
+  }
+
+  @Test
+  void request_3d_file_on_delimitations_keeps_the_consumer_that_launched_it() {
+    var threeDRequest = new ThreeDRequest();
+    var consumerId = randomUUID().toString();
+    var withConsumer = domainRequest.toBuilder().analysisConsumerId(consumerId).build();
+    when(cityJSONRequestServiceMock.process(withConsumer)).thenReturn(withConsumer);
+
+    subject.request3DFileOnDelimitations(threeDRequest, REQUEST_ID, consumerId);
+
+    verify(cityJSONRequestServiceMock).process(withConsumer);
   }
 
   @Test
@@ -159,13 +169,24 @@ class CityJSONControllerTest {
     var threeDRequest = new ThreeDRequest();
     when(cityJSONRequestServiceMock.processSync(domainRequest)).thenReturn(domainRequest);
 
-    var actual = subject.request3DFileOnDelimitationsSync(threeDRequest, REQUEST_ID);
+    var actual = subject.request3DFileOnDelimitationsSync(threeDRequest, REQUEST_ID, null);
 
     assertSame(restResponse, actual);
     verify(createCityJSONRequestValidatorMock).accept(threeDRequest, false);
     verify(cityJSONRequestValidatorMock).accept(REQUEST_ID, COMMUNITY_ID);
-    verify(threeDCreditGuardMock).accept(domainRequest);
     verify(cityJSONRequestServiceMock).processSync(domainRequest);
+  }
+
+  @Test
+  void request_3d_file_on_delimitations_sync_keeps_the_consumer_that_launched_it() {
+    var threeDRequest = new ThreeDRequest();
+    var consumerId = randomUUID().toString();
+    var withConsumer = domainRequest.toBuilder().analysisConsumerId(consumerId).build();
+    when(cityJSONRequestServiceMock.processSync(withConsumer)).thenReturn(withConsumer);
+
+    subject.request3DFileOnDelimitationsSync(threeDRequest, REQUEST_ID, consumerId);
+
+    verify(cityJSONRequestServiceMock).processSync(withConsumer);
   }
 
   @Test
@@ -189,7 +210,6 @@ class CityJSONControllerTest {
     assertSame(restResponse, actual);
     verify(threeDAddressesRequestValidatorMock).accept(addressesRequest);
     verify(cityJSONRequestValidatorMock).accept(REQUEST_ID, COMMUNITY_ID);
-    verify(threeDCreditGuardMock).accept(domainRequest);
     verify(cityJSONRequestMapperMock)
         .createToDomain(
             eq(REQUEST_ID),
@@ -261,10 +281,25 @@ class CityJSONControllerTest {
     when(cityJSONRequestServiceMock.oldProcess(domainRequest)).thenReturn(domainRequest);
     when(cityJSONRequestMapperMock.toRest(domainRequest)).thenReturn(restRequest);
 
-    var actual = subject.processCityJSONRequest(createRequest, REQUEST_ID);
+    var actual = subject.processCityJSONRequest(createRequest, REQUEST_ID, null);
 
     assertSame(restRequest, actual);
     verify(createCityJSONRequestValidatorMock).accept(createRequest);
+  }
+
+  @Test
+  void process_deprecated_city_json_request_keeps_the_consumer_that_launched_it() {
+    var createRequest = new CreateCityJSONRequest();
+    var consumerId = randomUUID().toString();
+    var withConsumer = domainRequest.toBuilder().analysisConsumerId(consumerId).build();
+    when(cityJSONRequestMapperMock.createToDomainFromDeprecatedDTO(
+            REQUEST_ID, createRequest, COMMUNITY_ID))
+        .thenReturn(domainRequest);
+    when(cityJSONRequestServiceMock.oldProcess(withConsumer)).thenReturn(withConsumer);
+
+    subject.processCityJSONRequest(createRequest, REQUEST_ID, consumerId);
+
+    verify(cityJSONRequestServiceMock).oldProcess(withConsumer);
   }
 
   @Test

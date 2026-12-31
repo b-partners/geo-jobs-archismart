@@ -11,6 +11,7 @@ import app.bpartners.geojobs.repository.model.community.CommunityAuthorizationAp
 import app.bpartners.geojobs.service.dashboard.UserAccountsApi;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -18,14 +19,17 @@ import org.springframework.stereotype.Service;
 public class ApiKeyService {
   private final CommunityAuthorizationRepository communityAuthorizationRepository;
   private final UserAccountsApi userAccountsApi;
+  private final AnalysisConsumerCommunityService analysisConsumerCommunityService;
   private final String adminApiKey;
 
   public ApiKeyService(
       CommunityAuthorizationRepository communityAuthorizationRepository,
       UserAccountsApi userAccountsApi,
+      AnalysisConsumerCommunityService analysisConsumerCommunityService,
       @Value("${admin.api.key}") String adminApiKey) {
     this.communityAuthorizationRepository = communityAuthorizationRepository;
     this.userAccountsApi = userAccountsApi;
+    this.analysisConsumerCommunityService = analysisConsumerCommunityService;
     this.adminApiKey = adminApiKey;
   }
 
@@ -39,10 +43,13 @@ public class ApiKeyService {
       throw new BadRequestException("No API key to generate for " + requested.getEmail());
     }
     var stored =
-        communityAuthorizationRepository
-            .findByEmail(requested.getEmail())
+        findExisting(requested)
             .map(existing -> updateExisting(existing, requested, requestedApiKey))
             .orElseGet(() -> createNew(requested));
+    if (stored.getAnalysisConsumerId() != null) {
+      analysisConsumerCommunityService.attachWhatWasMadeFor(
+          stored.getAnalysisConsumerId(), stored.getId());
+    }
     var mostRecentApiKey = stored.getMostRecentApiKey();
     if (mostRecentApiKey == null) {
       throw new BadRequestException("The requested API key is revoked for " + requested.getEmail());
@@ -50,11 +57,27 @@ public class ApiKeyService {
     return new ApiKey(mostRecentApiKey.getKeyValue(), mostRecentApiKey.getCreationDatetime());
   }
 
+  private Optional<CommunityAuthorization> findExisting(CommunityAuthorization requested) {
+    var consumerId = requested.getAnalysisConsumerId();
+    if (consumerId != null) {
+      var byConsumerId = communityAuthorizationRepository.findByAnalysisConsumerId(consumerId);
+      if (byConsumerId.isPresent()) {
+        return byConsumerId;
+      }
+    }
+    return communityAuthorizationRepository.findByEmail(requested.getEmail());
+  }
+
   private CommunityAuthorization updateExisting(
       CommunityAuthorization existing,
       CommunityAuthorization requested,
       CommunityAuthorizationApiKey requestedApiKey) {
     var changed = false;
+    if (requested.getAnalysisConsumerId() != null
+        && !requested.getAnalysisConsumerId().equals(existing.getAnalysisConsumerId())) {
+      existing.setAnalysisConsumerId(requested.getAnalysisConsumerId());
+      changed = true;
+    }
     if (requested.getDashboardApiKey() != null
         && !requested.getDashboardApiKey().equals(existing.getDashboardApiKey())) {
       existing.setDashboardApiKey(requested.getDashboardApiKey());

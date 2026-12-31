@@ -77,18 +77,14 @@ public class CityJSONRequest implements Serializable {
   @Column(name = "knn")
   private Integer knn;
 
-  @Column(name = "dashboard_registration_datetime")
-  private Instant dashboardRegistrationDatetime;
-
   @Column(name = "project_key")
   private String projectKey;
 
   @Column(name = "external_reference")
   private String externalReference;
 
-  public boolean isDashboardRegistrationCompleted() {
-    return dashboardRegistrationDatetime != null;
-  }
+  @Column(name = "analysis_consumer_id")
+  private String analysisConsumerId;
 
   @PrePersist
   protected void onCreate() {

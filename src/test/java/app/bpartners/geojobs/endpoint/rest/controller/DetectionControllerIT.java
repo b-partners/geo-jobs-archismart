@@ -248,7 +248,7 @@ class DetectionControllerIT extends FacadeIT {
             taskStatisticCreator.createProcessingTask(savedDetectionJob.getId(), DETECTION));
     when(statusMapper.toRest(any())).thenReturn(defaultSucceededStatus());
 
-    subject.processDetection(detection.getId(), createDetection());
+    subject.processDetection(detection.getId(), null, createDetection());
 
     verify(zoneDetectionJobService, times(1)).processZDJ(any(), any());
     detectionRepository.delete(detection);
@@ -263,7 +263,7 @@ class DetectionControllerIT extends FacadeIT {
 
   @Test
   void create_detection_from_scratch() {
-    var actual = subject.processDetection(randomUUID().toString(), createDetection());
+    var actual = subject.processDetection(randomUUID().toString(), null, createDetection());
 
     assertFalse(actual.getGeoJsonZone().isEmpty());
     actual
@@ -576,7 +576,7 @@ class DetectionControllerIT extends FacadeIT {
             .geoJsonZone(null);
     when(statusMapper.toRest(any())).thenCallRealMethod();
 
-    var actual = subject.processDetection(detectionId, detectionCreation);
+    var actual = subject.processDetection(detectionId, null, detectionCreation);
 
     assertEquals(detectionId, actual.getId());
     assertEquals("emptyZoneName", actual.getZoneName());

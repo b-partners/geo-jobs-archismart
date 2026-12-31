@@ -113,8 +113,6 @@ public class SecurityConf {
                     .hasAuthority(ROLE_ADMIN.name())
                     .requestMatchers(PUT, "/tilingJobs/*/retry")
                     .hasAuthority(ROLE_ADMIN.name())
-                    .requestMatchers(PUT, "/dashboardRegistrationFailures/*/reprocess")
-                    .hasAuthority(ROLE_ADMIN.name())
                     .requestMatchers(GET, "/detectionJobs", "/detectionJobs/**")
                     .hasAuthority(ROLE_ADMIN.name())
                     .requestMatchers(GET, "/detectionJobs/*/taskStatistics")
@@ -190,6 +188,8 @@ public class SecurityConf {
                     .requestMatchers(GET, "/usage")
                     .hasAnyAuthority(
                         ROLE_ADMIN.name(), ROLE_COMMUNITY.name(), ROLE_INSURANCE.name())
+                    .requestMatchers(GET, "/whoami")
+                    .authenticated()
                     .requestMatchers(POST, "/api/keys")
                     .hasAnyAuthority(ROLE_ADMIN.name())
                     .requestMatchers(DELETE, "/api/keys")

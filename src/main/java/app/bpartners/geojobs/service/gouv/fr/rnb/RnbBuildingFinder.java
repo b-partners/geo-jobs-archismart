@@ -216,14 +216,16 @@ public class RnbBuildingFinder {
   public MultiPolygon getBuildingMultiPolygon(List<BigDecimal> coordinates) {
     var longitude = coordinates.getFirst();
     var latitude = coordinates.getLast();
-    var nearestBuilding =
+    return toMultiPolygon(
         getNearestBuildingAt(
-            longitude.doubleValue(), latitude.doubleValue(), DEFAULT_POLYGON_SIZE_IN_METERS);
-    var multiPolygonCoordinates = nearestBuilding.shape().getMultiPolygonCoordinates();
-    return geometryConverter.apply(multiPolygonCoordinates);
+            longitude.doubleValue(), latitude.doubleValue(), DEFAULT_POLYGON_SIZE_IN_METERS));
   }
 
   public MultiPolygon getBuildingMultiPolygon(String address) {
+    return toMultiPolygon(getNearestBuilding(address));
+  }
+
+  public Building getNearestBuilding(String address) {
     GeoPosition geoPosition;
     try {
       geoPosition = geoCodeApi.searchGeoPositionFromAddress(address);
@@ -231,9 +233,24 @@ public class RnbBuildingFinder {
       throw new RuntimeException(
           "Unable to geocode address " + address + " for RNB building finder", e);
     }
-    var longitude = geoPosition.longitude();
-    var latitude = geoPosition.latitude();
-    return getBuildingMultiPolygon(
-        List.of(BigDecimal.valueOf(longitude), BigDecimal.valueOf(latitude)));
+    return getNearestBuildingAt(
+        geoPosition.longitude(), geoPosition.latitude(), DEFAULT_POLYGON_SIZE_IN_METERS);
+  }
+
+  public MultiPolygon toMultiPolygon(Building building) {
+    var shape = building.shape();
+    return switch (shape.getType()) {
+      case POLYGON -> geometryConverter.apply(List.of(shape.getPolygonCoordinates()));
+      case MULTI_POLYGON -> geometryConverter.apply(shape.getMultiPolygonCoordinates());
+      case POINT -> {
+        log.warn("Building {} has only a point shape", building.rnbId());
+        yield null;
+      }
+      default ->
+          throw new UnsupportedOperationException(
+              "Only POLYGON and MULTI_POLYGON can be converted to a building multipolygon, actual"
+                  + " is "
+                  + shape.getType());
+    };
   }
 }

@@ -34,6 +34,7 @@ public class EnvConf {
     registry.add("readme.webhook.secret", () -> "the-readme-webhook-secret");
     registry.add("bpartners.api.url", () -> "http://dummy.com");
     registry.add("geoserver.api.url", () -> "http://dummy-geoserver.com");
+    registry.add("geoserver.secure-link.secret", () -> "dummy");
     registry.add(
         "roof.covering.detection.api.url",
         () -> "https://dyp5ye459j.execute-api.eu-west-3.amazonaws.com/Prod");

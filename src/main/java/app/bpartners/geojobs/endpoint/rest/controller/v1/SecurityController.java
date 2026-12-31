@@ -15,6 +15,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
@@ -29,6 +30,14 @@ public class SecurityController {
   private final ApiKeyService apiKeyService;
   private final RevokedApiKeyMapper revokedApiKeyMapper;
   private final RevokeApiKeyValidator revokeApiKeyValidator;
+
+  @GetMapping("/whoami")
+  public CommunityIdentity whoami() {
+    var community = authProvider.getAuthenticatedCommunity();
+    return new CommunityIdentity()
+        .name(community.getName())
+        .analysisConsumerId(community.getAnalysisConsumerId());
+  }
 
   @PostMapping("/api/keys")
   public List<ApiKey> generateApiKeys(@RequestBody List<CreateApiKey> createApiKeys) {

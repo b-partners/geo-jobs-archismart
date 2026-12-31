@@ -8,19 +8,6 @@ Conditions:
   IsProd: !Equals [!Ref Env, "prod"]
 
 Resources:
-  ScheduledEventExecutionRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: !Join [ '', [ geo-jobs-, !Ref Env, -ScheduledEventExecutionRole ] ]
-      AssumeRolePolicyDocument:
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: scheduler.amazonaws.com
-            Action: 'sts:AssumeRole'
-      ManagedPolicyArns:
-        - 'arn:aws:iam::aws:policy/AdministratorAccess'
-
   DashboardApiKeyVerificationScheduler:
     Type: AWS::Scheduler::Schedule
     Properties:
@@ -31,7 +18,7 @@ Resources:
       ScheduleExpression: "cron(0 0 * * ? *)"
       Target:
         Arn: !Sub '{{resolve:ssm:/geo-jobs/${Env}/eventbridge/bus-arn}}'
-        RoleArn: !GetAtt ScheduledEventExecutionRole.Arn
+        RoleArn: !Sub '{{resolve:ssm:/geo-jobs/${Env}/scheduler/role-arn}}'
         DeadLetterConfig:
           Arn: !Sub '{{resolve:ssm:/geo-jobs/${Env}/1/sqs/dead-letter-queue-arn}}'
         EventBridgeParameters:

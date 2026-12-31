@@ -6,10 +6,24 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DetectionRepository extends JpaRepository<Detection, String> {
+  @Modifying(clearAutomatically = true)
+  @Query(
+      """
+      UPDATE Detection d SET d.communityOwnerId = :communityId
+      WHERE d.analysisConsumerId = :consumerId
+        AND (d.communityOwnerId IS NULL OR d.communityOwnerId <> :communityId)
+        AND NOT EXISTS (
+          SELECT 1 FROM Detection o
+          WHERE o.endToEndId = d.endToEndId AND o.communityOwnerId = :communityId)
+      """)
+  int attachToCommunity(
+      @Param("consumerId") String consumerId, @Param("communityId") String communityId);
+
   Optional<Detection> findByEndToEndId(String endToEndId);
 
   Optional<Detection> findByZtjId(String ztjId);

@@ -14,7 +14,6 @@ public class ThreeDTrackingRegistrationRequestedService
 
   @Override
   public void accept(ThreeDTrackingRegistrationRequested event) {
-    threeDTrackingRegister.accept(
-        event.getRequestId(), event.getCommunityOwnerId(), event.getFailureId());
+    threeDTrackingRegister.accept(event.getRequestId());
   }
 }

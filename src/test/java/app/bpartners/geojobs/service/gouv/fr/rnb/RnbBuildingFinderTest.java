@@ -237,6 +237,31 @@ class RnbBuildingFinderTest {
   }
 
   @Test
+  void building_multi_polygon_from_coordinates_converts_a_polygon_shape() {
+    expectClosest("[%s]".formatted(building("RNB-1", SQUARE_POLYGON, 1.0, null)), null);
+    expectBuilding("RNB-1", building("RNB-1", SQUARE_POLYGON, null, null));
+
+    var actual =
+        subject.getBuildingMultiPolygon(List.of(BigDecimal.valueOf(2.0), BigDecimal.valueOf(48.0)));
+
+    assertEquals(1, actual.getNumGeometries());
+    assertEquals(5, actual.getCoordinates().length);
+    server.verify();
+  }
+
+  @Test
+  void building_multi_polygon_from_coordinates_is_null_when_the_shape_is_a_point() {
+    expectClosest("[%s]".formatted(building("RNB-1", POINT_SHAPE, 1.0, null)), null);
+    expectBuilding("RNB-1", building("RNB-1", POINT_SHAPE, null, null));
+
+    var actual =
+        subject.getBuildingMultiPolygon(List.of(BigDecimal.valueOf(2.0), BigDecimal.valueOf(48.0)));
+
+    assertNull(actual);
+    server.verify();
+  }
+
+  @Test
   void building_multi_polygon_from_address_geocodes_the_address_first() throws Exception {
     when(geoCodeApiMock.searchGeoPositionFromAddress("1 rue de Paris"))
         .thenReturn(new GeoPosition(48.0, 2.0));
